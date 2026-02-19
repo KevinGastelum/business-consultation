@@ -1,0 +1,541 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── ENUMS ─────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  STAFF
+  CLIENT_OWNER
+  CLIENT_MEMBER
+}
+
+enum Niche {
+  HVAC
+  PLUMBING
+  ROOFING
+  ELECTRICAL
+  RESTORATION
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  IN_REVIEW
+  APPROVED
+  COMPLETED
+  CANCELLED
+}
+
+enum TicketCategory {
+  WEBSITE
+  SEO
+  AUTOMATION
+  MAINTENANCE
+  CONTENT
+  OTHER
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PipelineStage {
+  NEW_LEAD
+  CONTACTED
+  ESTIMATE_SENT
+  ESTIMATE_FOLLOW_UP
+  JOB_SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  REVIEW_REQUESTED
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+enum WorkflowTriggerType {
+  FORM_SUBMITTED
+  TICKET_CREATED
+  INVOICE_PAID
+  CRON
+  MANUAL
+  MISSED_CALL
+}
+
+enum WorkflowActionType {
+  SEND_EMAIL
+  SEND_SMS
+  CREATE_TASK
+  UPDATE_PIPELINE
+  WEBHOOK
+  WAIT
+}
+
+enum WorkflowRunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  RETRYING
+}
+
+// ─── CORE: TENANTS & USERS ────────────────────────────
+
+model Tenant {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  niche       Niche?
+  logoUrl     String?
+  domain      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  memberships  Membership[]
+  clientProfile ClientProfile?
+  tickets      Ticket[]
+  tasks        Task[]
+  checklists   Checklist[]
+  contentPages ContentPage[]
+  blogPosts    BlogPost[]
+  seoKeywords  SEOKeyword[]
+  seoTasks     SEOTask[]
+  workflows    Workflow[]
+  invoices     ManualInvoice[]
+  payments     ManualPayment[]
+  kpiSnapshots KPISnapshot[]
+  eventLogs    EventLog[]
+  integrations TenantIntegration[]
+  comments     Comment[]
+  emailOutbox  EmailOutbox[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  avatarUrl    String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships  Membership[]
+  comments     Comment[]
+  assignedTasks Task[]   @relation("assignee")
+  createdTasks  Task[]   @relation("creator")
+  eventLogs    EventLog[]
+}
+
+model Membership {
+  id       String @id @default(cuid())
+  role     Role
+  userId   String
+  tenantId String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, tenantId])
+  @@index([tenantId])
+}
+
+model ClientProfile {
+  id           String   @id @default(cuid())
+  tenantId     String   @unique
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  niche        Niche
+  serviceAreas String[] // e.g., ["Phoenix, AZ", "Scottsdale, AZ"]
+  goals        String?
+  brandColors  String?  // JSON string
+  websiteUrl   String?
+  phoneNumber  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// ─── TICKETS & TASKS ──────────────────────────────────
+
+model Ticket {
+  id          String         @id @default(cuid())
+  tenantId    String
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  category    TicketCategory
+  priority    TicketPriority @default(MEDIUM)
+  status      TicketStatus   @default(OPEN)
+  pipelineStage PipelineStage?
+
+  tasks       Task[]
+  comments    Comment[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, status])
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  tenantId    String
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ticketId    String?
+  ticket      Ticket?      @relation(fields: [ticketId], references: [id])
+  title       String
+  description String?
+  status      TicketStatus @default(OPEN)
+  priority    TicketPriority @default(MEDIUM)
+  dueDate     DateTime?
+  assigneeId  String?
+  assignee    User?        @relation("assignee", fields: [assigneeId], references: [id])
+  creatorId   String?
+  creator     User?        @relation("creator", fields: [creatorId], references: [id])
+  checklistId String?
+  checklist   Checklist?   @relation(fields: [checklistId], references: [id])
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, status])
+}
+
+model Checklist {
+  id       String          @id @default(cuid())
+  tenantId String
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name     String
+  niche    Niche?
+  isTemplate Boolean       @default(false)
+  items    ChecklistItem[]
+  tasks    Task[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+model ChecklistItem {
+  id          String    @id @default(cuid())
+  checklistId String
+  checklist   Checklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+  label       String
+  isCompleted Boolean   @default(false)
+  sortOrder   Int       @default(0)
+
+  @@index([checklistId])
+}
+
+model Comment {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ticketId String?
+  ticket   Ticket? @relation(fields: [ticketId], references: [id])
+  userId   String
+  user     User   @relation(fields: [userId], references: [id])
+  body     String
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([ticketId])
+}
+
+// ─── CONTENT & SEO ────────────────────────────────────
+
+model ContentPage {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  slug     String
+  title    String
+  body     String?  // MDX / HTML
+  metaTitle       String?
+  metaDescription String?
+  isPublished     Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, slug])
+  @@index([tenantId])
+}
+
+model BlogPost {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  slug     String
+  title    String
+  excerpt  String?
+  body     String?
+  category String?
+  niche    Niche?
+  metaTitle       String?
+  metaDescription String?
+  isPublished     Boolean @default(false)
+  publishedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, slug])
+  @@index([tenantId])
+}
+
+model SEOKeyword {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  keyword  String
+  niche    Niche?
+  volume   Int?
+  difficulty Int?
+  currentRank Int?
+  targetUrl   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+model SEOTask {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title    String
+  description String?
+  status   TicketStatus @default(OPEN)
+  niche    Niche?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+// ─── WORKFLOW ENGINE ──────────────────────────────────
+
+model Workflow {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name     String
+  description String?
+  isActive Boolean @default(true)
+  niche    Niche?
+
+  triggers WorkflowTrigger[]
+  actions  WorkflowAction[]
+  runs     WorkflowRun[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+model WorkflowTrigger {
+  id         String              @id @default(cuid())
+  workflowId String
+  workflow   Workflow            @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  type       WorkflowTriggerType
+  config     String?             // JSON config (cron expression, form ID, etc.)
+  sortOrder  Int                 @default(0)
+
+  @@index([workflowId])
+}
+
+model WorkflowAction {
+  id         String             @id @default(cuid())
+  workflowId String
+  workflow   Workflow           @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  type       WorkflowActionType
+  config     String?            // JSON config (template, recipient, webhook URL, etc.)
+  sortOrder  Int                @default(0)
+  condition  String?            // Optional condition expression
+
+  @@index([workflowId])
+}
+
+model WorkflowRun {
+  id         String            @id @default(cuid())
+  workflowId String
+  workflow   Workflow          @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  status     WorkflowRunStatus @default(PENDING)
+  triggerData String?          // JSON snapshot of trigger payload
+  startedAt  DateTime?
+  completedAt DateTime?
+  error      String?
+  retryCount Int               @default(0)
+
+  logs       RunLog[]
+
+  createdAt  DateTime @default(now())
+
+  @@index([workflowId])
+  @@index([status])
+}
+
+model RunLog {
+  id        String      @id @default(cuid())
+  runId     String
+  run       WorkflowRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  actionType WorkflowActionType
+  status    WorkflowRunStatus
+  input     String?     // JSON
+  output    String?     // JSON
+  error     String?
+  duration  Int?        // ms
+
+  createdAt DateTime @default(now())
+
+  @@index([runId])
+}
+
+// ─── BILLING ──────────────────────────────────────────
+
+model Plan {
+  id          String @id @default(cuid())
+  name        String // "Essential Care", "Growth Ops", "Scale Ops"
+  slug        String @unique
+  description String?
+  priceMonthly Int   // cents
+  features    String? // JSON array of feature strings
+  isActive    Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ManualInvoice {
+  id          String        @id @default(cuid())
+  tenantId    String
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceNumber String
+  amount      Int           // cents
+  currency    String        @default("USD")
+  status      InvoiceStatus @default(DRAFT)
+  description String?
+  dueDate     DateTime?
+  paidAt      DateTime?
+
+  payments    ManualPayment[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+model ManualPayment {
+  id        String        @id @default(cuid())
+  tenantId  String
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceId String
+  invoice   ManualInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount    Int           // cents
+  method    String?       // "check", "wire", "cash", "card"
+  reference String?       // external ref number
+  paidAt    DateTime      @default(now())
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([invoiceId])
+}
+
+// ─── METRICS & OBSERVABILITY ──────────────────────────
+
+model KPISnapshot {
+  id       String   @id @default(cuid())
+  tenantId String
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  month    DateTime // first day of month
+  metrics  String   // JSON: { leads, bookings, revenue, reviewsCount, avgRating, ... }
+
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, month])
+  @@index([tenantId])
+}
+
+model EventLog {
+  id       String   @id @default(cuid())
+  tenantId String?
+  tenant   Tenant?  @relation(fields: [tenantId], references: [id])
+  userId   String?
+  user     User?    @relation(fields: [userId], references: [id])
+  action   String   // "user.login", "invoice.paid", "ticket.created", etc.
+  entity   String?  // "Ticket", "Invoice", etc.
+  entityId String?
+  metadata String?  // JSON
+  ip       String?
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+// ─── INTEGRATIONS ─────────────────────────────────────
+
+model TenantIntegration {
+  id          String @id @default(cuid())
+  tenantId    String
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  provider    String // "twilio", "stripe", "s3", etc.
+  isConnected Boolean @default(false)
+  configRef   String? // encrypted config or env var reference
+  lastSyncAt  DateTime?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, provider])
+  @@index([tenantId])
+}
+
+// ─── EMAIL OUTBOX (fallback when Resend not configured) ─
+
+model EmailOutbox {
+  id       String   @id @default(cuid())
+  tenantId String
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  to       String
+  subject  String
+  body     String
+  status   String   @default("pending") // "pending", "sent", "failed"
+  sentAt   DateTime?
+  error    String?
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([status])
+}

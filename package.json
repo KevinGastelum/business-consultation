@@ -1,0 +1,19 @@
+{
+  "name": "bookjobs",
+  "private": true,
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "db:push": "pnpm --filter @bookjobs/db exec prisma db push",
+    "db:migrate": "pnpm --filter @bookjobs/db exec prisma migrate dev",
+    "db:seed": "pnpm --filter @bookjobs/db exec tsx prisma/seed.ts",
+    "db:studio": "pnpm --filter @bookjobs/db exec prisma studio",
+    "db:generate": "pnpm --filter @bookjobs/db exec prisma generate",
+    "clean": "turbo clean"
+  },
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=20"
+  }
+}

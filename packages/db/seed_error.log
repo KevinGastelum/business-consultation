@@ -1,0 +1,42 @@
+🚀 Starting seed script...
+🌱 Seeding database...
+
+Creating agency tenant...
+Agency tenant upserted: BookedJobs Agency
+Hashing password...
+Password hashed.
+❌ Seed error: PrismaClientValidationError: 
+Invalid `prisma.membership.upsert()` invocation in
+C:\Users\Ivonne\Documents\Coding\Business-Consultation\packages\db\prisma\seed.ts:45:27
+
+  42   },
+  43 });
+  44 
+→ 45 await prisma.membership.upsert({
+       where: {
+         userId_tenantId: {
+           userId: "cmlqevf9v000198q4c49jtrk4",
+           tenantId: "cmlqepvkg000098kgb0oftjcx"
+         }
+       },
+       update: {},
+       create: {
+         userId: "cmlqevf9v000198q4c49jtrk4",
+         tenantId: "cmlqepvkg000098kgb0oftjcx",
+         role: "ADMIN",
+         status: "ACTIVE",
+         ~~~~~~
+     ?   id?: String,
+     ?   createdAt?: DateTime
+       }
+     })
+
+Unknown argument `status`. Available options are marked with ?.
+    at throwValidationException (C:\Users\Ivonne\Documents\Coding\Business-Consultation\node_modules\.pnpm\@prisma+client@6.19.2_prisma@6.19.2_typescript@5.9.3__typescript@5.9.3\node_modules\@prisma\client\src\runtime\core\errorRendering\throwValidationException.ts:45:9)
+    at ei.handleRequestError (C:\Users\Ivonne\Documents\Coding\Business-Consultation\node_modules\.pnpm\@prisma+client@6.19.2_prisma@6.19.2_typescript@5.9.3__typescript@5.9.3\node_modules\@prisma\client\src\runtime\RequestHandler.ts:202:7)
+    at ei.handleAndLogRequestError (C:\Users\Ivonne\Documents\Coding\Business-Consultation\node_modules\.pnpm\@prisma+client@6.19.2_prisma@6.19.2_typescript@5.9.3__typescript@5.9.3\node_modules\@prisma\client\src\runtime\RequestHandler.ts:174:12)
+    at ei.request (C:\Users\Ivonne\Documents\Coding\Business-Consultation\node_modules\.pnpm\@prisma+client@6.19.2_prisma@6.19.2_typescript@5.9.3__typescript@5.9.3\node_modules\@prisma\client\src\runtime\RequestHandler.ts:143:12)
+    at a (C:\Users\Ivonne\Documents\Coding\Business-Consultation\node_modules\.pnpm\@prisma+client@6.19.2_prisma@6.19.2_typescript@5.9.3__typescript@5.9.3\node_modules\@prisma\client\src\runtime\getPrismaClient.ts:833:24)
+    at main (C:\Users\Ivonne\Documents\Coding\Business-Consultation\packages\db\prisma\seed.ts:45:3) {
+  clientVersion: '6.19.2'
+}
